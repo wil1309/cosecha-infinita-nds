@@ -19,7 +19,10 @@ jobs:
           for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
           sed -i '/^  render_nds_init();$/d' source/main.c
           sed -i 's|^  int fatOk = fatInitDefault();$|  render_nds_init();\n  int fatOk = fatInitDefault();|' source/main.c
-          make -f /opt/blocksds/core/sys/default_makefiles/rom_arm9/Makefile \
+          export WONDERFUL_TOOLCHAIN="${WONDERFUL_TOOLCHAIN:-/opt/wonderful}"
+          export BLOCKSDS="${BLOCKSDS:-/opt/wonderful/thirdparty/blocksds/core}"
+          export BLOCKSDSEXT="${BLOCKSDSEXT:-/opt/wonderful/thirdparty/blocksds/external}"
+          make -f "$BLOCKSDS/sys/default_makefiles/rom_arm9/Makefile" \
             NAME=CosechaInfinita \
             GAME_TITLE="Cosecha Infinita" \
             GAME_SUBTITLE="Hacienda Biscucuy" \
