@@ -48,7 +48,7 @@ jobs:
           ICON           := \$(CURDIR)/icon.bmp
           OUTPUT         := \$(CURDIR)/\$(TARGET)
           ARCH           := -mthumb -mthumb-interwork
-          CFLAGS         := -Wall -O2 -march=armv5te -mtune=arm946e-s -fomit-frame-pointer -ffast-math \$(ARCH) -I\$(LIBNDS)/include $EXTRA_INC -Isource -DARM9- D__NDS__
+          CFLAGS         := -Wall -O2 -march=armv5te -mtune=arm946e-s -fomit-frame-pointer -ffast-math \$(ARCH) -I\$(LIBNDS)/include $EXTRA_INC -Isource -DARM9 -D__NDS__
           LDFLAGS        := $SPECS \$(ARCH) -Wl,-Map,\$(TARGET).map
           LIBPATHS       := -L\$(LIBNDS)/lib $EXTRA_LPATHS
           LIBS           := $EXTRA_LIBS -lm
