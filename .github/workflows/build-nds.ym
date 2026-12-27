@@ -1,0 +1,30 @@
+name: Build Nintendo DS R4 (.nds)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-nds:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure nds-dev packages
+        run: |
+          source /etc/profile.d/devkit-env.sh
+          if [ ! -f "$DEVKITARM/nds_rules" ]; then
+            dkp-pacman -Sy --noconfirm nds-dev
+          fi
+      - name: Compile CosechaInfinita.nds
+        run: |
+          source /etc/profile.d/devkit-env.sh
+          make clean && make
+          ls -lh CosechaInfinita.nds
+      - name: Upload Nintendo DS ROM (.nds)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CosechaInfinita-R4-NDS
+          path: CosechaInfinita.nds
