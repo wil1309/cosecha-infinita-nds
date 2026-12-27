@@ -12,7 +12,7 @@ jobs:
       image: skylyrac/blocksds:slim-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile CosechaInfinita.nds (BlocksDS minimal, sin DLDI al arrancar)
+      - name: Compile CosechaInfinita.nds (BlocksDS + musica real)
         shell: bash
         run: |
           mkdir -p source
@@ -20,6 +20,30 @@ jobs:
           sed -i '/^  render_nds_init();$/d' source/main.c
           sed -i 's|^  int fatOk = fatInitDefault();$|  render_nds_init();\n  int fatOk = 0;|' source/main.c
           sed -i 's|while (pmMainLoop())|while (1)|g' source/main.c
+
+          EXTRA_DEFINES=""
+          if [ -f music.mp3 ]; then
+            if ! command -v ffmpeg >/dev/null 2>&1; then
+              apt-get update -qq && apt-get install -y -qq ffmpeg >/dev/null
+            fi
+            ffmpeg -y -i music.mp3 -ac 1 -ar 16000 -f s16le music_16k.raw
+            python3 - << 'PY'
+          import struct
+          raw = open("music_16k.raw", "rb").read()
+          raw = raw[: (len(raw) // 4) * 4]
+          samples = struct.unpack(f"<{len(raw)//2}h", raw)
+          with open("source/music_data.c", "w") as f:
+              f.write("const unsigned int CI_MUSIC_RATE = 16000;\n")
+              f.write(f"const unsigned int CI_MUSIC_BYTES = {len(raw)};\n")
+              f.write("const signed short CI_MUSIC_PCM[] __attribute__((aligned(4))) = {\n")
+              for i in range(0, len(samples), 16):
+                  f.write("  " + ",".join(str(s) for s in samples[i:i+16]) + ",\n")
+              f.write("};\n")
+          print(f"Embedded music_data.c: {len(raw)} bytes ({len(samples)/16000:.2f}s)")
+          PY
+            EXTRA_DEFINES="DEFINES=-DHAVE_REAL_MUSIC"
+          fi
+
           export WONDERFUL_TOOLCHAIN="${WONDERFUL_TOOLCHAIN:-/opt/wonderful}"
           export BLOCKSDS="${BLOCKSDS:-/opt/wonderful/thirdparty/blocksds/core}"
           export BLOCKSDSEXT="${BLOCKSDSEXT:-/opt/wonderful/thirdparty/blocksds/external}"
@@ -31,7 +55,8 @@ jobs:
             GAME_ICON="$(pwd)/icon.bmp" \
             ARM7ELF="$BLOCKSDS/sys/arm7/main_core/arm7_minimal.elf" \
             SOURCEDIRS=source \
-            INCLUDEDIRS=source
+            INCLUDEDIRS=source \
+            $EXTRA_DEFINES
           ls -lh CosechaInfinita.nds
       - name: Upload Nintendo DS ROM (.nds)
         uses: actions/upload-artifact@v4
