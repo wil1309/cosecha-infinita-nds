@@ -50,7 +50,7 @@ jobs:
           ARCH           := -mthumb -mthumb-interwork
           CFLAGS         := -Wall -O2 -march=armv5te -mtune=arm946e-s -fomit-frame-pointer -ffast-math \$(ARCH) -I\$(LIBNDS)/include $EXTRA_INC -Isource -DARM9 -D__NDS__
           LDFLAGS        := $SPECS \$(ARCH) -Wl,-Map,\$(TARGET).map
-          LIBPATHS       := -L\$(LIBNDS)/lib $EXTRA_LPATHS
+          LIBPATHS       := -L/opt/devkitpro/libnds/lib -L/opt/devkitpro/calico/lib
           LIBS           := $EXTRA_LIBS -lm
           CFILES         := \$(wildcard source/*.c)
           OFILES         := \$(patsubst source/%.c,build/%.o,\$(CFILES))
