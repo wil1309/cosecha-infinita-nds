@@ -31,7 +31,7 @@ static u32 g_lastHudHash = 0xFFFFFFFFu;
 static int g_hudInit = 0;
 
 /* --- Utilidades de color RGB15 opaco (BIT 15 = 1 => siempre != 0, 0 = transparente) --- */
-static inline u16 rgb(int r, int g, int b) {
+static inline u16 ci_rgb(int r, int g, int b) {
   if (r < 0) r = 0; else if (r > 255) r = 255;
   if (g < 0) g = 0; else if (g > 255) g = 255;
   if (b < 0) b = 0; else if (b > 255) b = 255;
@@ -39,7 +39,7 @@ static inline u16 rgb(int r, int g, int b) {
 }
 
 static inline u16 hex16(u32 c) {
-  return rgb((int)((c >> 16) & 0xFF), (int)((c >> 8) & 0xFF), (int)(c & 0xFF));
+  return ci_rgb((int)((c >> 16) & 0xFF), (int)((c >> 8) & 0xFF), (int)(c & 0xFF));
 }
 
 static inline u16 lerp_hex(u32 a, u32 b, float t) {
@@ -47,16 +47,16 @@ static inline u16 lerp_hex(u32 a, u32 b, float t) {
   if (t >= 1.0f) return hex16(b);
   int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
   int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
-  return rgb(ar + (int)((br - ar) * t), ag + (int)((bg - ag) * t), ab + (int)((bb - ab) * t));
+  return ci_rgb(ar + (int)((br - ar) * t), ag + (int)((bg - ag) * t), ab + (int)((bb - ab) * t));
 }
 
 static inline u16 blend16(u16 dst, u16 src, int alpha256) {
   int dr = (dst & 0x1F) << 3, dg = ((dst >> 5) & 0x1F) << 3, db = ((dst >> 10) & 0x1F) << 3;
   int sr = (src & 0x1F) << 3, sg = ((src >> 5) & 0x1F) << 3, sb = ((src >> 10) & 0x1F) << 3;
   int inv = 256 - alpha256;
-  return rgb((dr * inv + sr * alpha256) >> 8,
-             (dg * inv + sg * alpha256) >> 8,
-             (db * inv + sb * alpha256) >> 8);
+  return ci_rgb((dr * inv + sr * alpha256) >> 8,
+                (dg * inv + sg * alpha256) >> 8,
+                (db * inv + sb * alpha256) >> 8);
 }
 
 static inline u16 blend_hex(u16 dst, u32 srcHex, int alpha256) {
