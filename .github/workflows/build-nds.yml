@@ -16,27 +16,57 @@ jobs:
       LIBNDS: /opt/devkitpro/libnds
     steps:
       - uses: actions/checkout@v4
-      - name: Check environment
+      - name: Compile CosechaInfinita.nds
+        shell: bash
         run: |
-          if [ -f /etc/profile.d/devkit-env.sh ]; then source /etc/profile.d/devkit-env.sh; fi
-          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:/opt/devkitpro/pacman/bin:$PATH"
-          echo "DEVKITPRO=$DEVKITPRO DEVKITARM=$DEVKITARM LIBNDS=$LIBNDS"
-          ls -la "$DEVKITARM" | head -n 30
-          ls -la "$DEVKITPRO" | head -n 30
-          which arm-none-eabi-gcc make ndstool dkp-pacman pacman || true
-      - name: Prepare sources and Makefile
-        run: |
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
           mkdir -p source
           for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
-          sed -i 's|nds_rules|ds_rules|g' Makefile
-          if [ -f "$LIBNDS/lib/libgl2d.a" ]; then
-            sed -i 's|-lfat -lnds9|-lgl2d -lfat -lnds9|g' Makefile
+
+          EXTRA_LIBS=""
+          [ -f "$LIBNDS/lib/libgl2d.a" ] && EXTRA_LIBS="$EXTRA_LIBS -lgl2d"
+          [ -f "$LIBNDS/lib/libfat.a" ] && EXTRA_LIBS="$EXTRA_LIBS -lfat"
+          if [ -d "$DEVKITPRO/calico/lib" ]; then
+            EXTRA_LIBS="$EXTRA_LIBS -lnds9 -lcalico_ds9"
+            EXTRA_LPATHS="-L$DEVKITPRO/calico/lib"
+            EXTRA_INC="-I$DEVKITPRO/calico/include"
+            SPECS="-specs=$DEVKITPRO/calico/share/ds9.specs"
+          else
+            EXTRA_LIBS="$EXTRA_LIBS -lnds9"
+            EXTRA_LPATHS=""
+            EXTRA_INC=""
+            SPECS="-specs=ds_arm9.specs"
           fi
-          grep -E 'ds_rules|LIBS' Makefile
-      - name: Compile CosechaInfinita.nds
-        run: |
-          if [ -f /etc/profile.d/devkit-env.sh ]; then source /etc/profile.d/devkit-env.sh; fi
-          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
+
+          cat > Makefile << EOF
+          include \$(DEVKITARM)/ds_rules
+          TARGET         := CosechaInfinita
+          GAME_TITLE     := Cosecha Infinita
+          GAME_SUBTITLE1 := Hacienda Biscucuy
+          GAME_SUBTITLE2 := 10 Mundos 40 Niveles
+          GAME_ICON      := \$(CURDIR)/icon.bmp
+          ICON           := \$(CURDIR)/icon.bmp
+          OUTPUT         := \$(CURDIR)/\$(TARGET)
+          ARCH           := -mthumb -mthumb-interwork
+          CFLAGS         := -Wall -O2 -march=armv5te -mtune=arm946e-s -fomit-frame-pointer -ffast-math \$(ARCH) -I\$(LIBNDS)/include $EXTRA_INC -Isource -DARM9
+          LDFLAGS        := $SPECS \$(ARCH) -Wl,-Map,\$(TARGET).map
+          LIBPATHS       := -L\$(LIBNDS)/lib $EXTRA_LPATHS
+          LIBS           := $EXTRA_LIBS -lm
+          CFILES         := \$(wildcard source/*.c)
+          OFILES         := \$(patsubst source/%.c,build/%.o,\$(CFILES))
+
+          .PHONY: all clean
+          all: \$(OUTPUT).nds
+          build:
+          	@mkdir -p build
+          build/%.o: source/%.c | build
+          	\$(CC) \$(CFLAGS) -c \$< -o \$@
+          \$(OUTPUT).elf: \$(OFILES)
+          	\$(CC) \$(LDFLAGS) \$(OFILES) \$(LIBPATHS) \$(LIBS) -o \$@
+          clean:
+          	@rm -rf build \$(OUTPUT).nds \$(OUTPUT).elf \$(TARGET).map
+          EOF
+
           make clean && make
           ls -lh CosechaInfinita.nds
       - name: Upload Nintendo DS ROM (.nds)
