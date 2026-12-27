@@ -1,3 +1,4 @@
+#include "audio_nds.h"
 #include "game.h"
 #include <math.h>
 #include <stdlib.h>
@@ -61,7 +62,6 @@ static void spawn_proj(GameState *gs, uint8_t kind, float x, float y, float w, f
 }
 
 int game_can_access_world(const GameState *gs, int worldIdx) {
-  if (gs->devMode) return 1;
   return gs->save.unlockedLevel >= worldIdx * 4;
 }
 
@@ -204,6 +204,7 @@ static void damage_player(GameState *gs) {
   gs->player.lives -= 1;
   gs->shakeTimer = 0.28f;
   gs->shakeMag = 4.5f;
+  audio_nds_sfx(SFX_HURT);
   if (gs->player.lives <= 0) {
     persist_records(gs);
     game_load_level(gs, gs->levelIndex, 0, 0);
@@ -240,6 +241,7 @@ static void damage_boss(GameState *gs) {
 
 static void complete_level(GameState *gs, uint8_t isBossWin) {
   gs->score += isBossWin ? (500u + (uint32_t)gs->player.lives * 100u) : 120u;
+  audio_nds_sfx(SFX_GOAL);
   if (!gs->devMode) {
     if (gs->levelIndex + 1 < CI_LEVEL_COUNT) {
       save_nds_unlock_up_to(&gs->save, (uint16_t)(gs->levelIndex + 1));
@@ -522,6 +524,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     p->onGround = 0;
     p->coyoteTimer = 0.0f;
     p->jumpBufferTimer = 0.0f;
+    audio_nds_sfx(SFX_JUMP);
     spawn_particles(gs, p->x + 7.0f, p->y + p->h, 0xFFD6BA92u, 4, 34.0f);
   }
   if (in->jumpReleased && p->vy < 0.0f) p->vy *= P_JUMP_CUT;
@@ -592,6 +595,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     if (p->giantTimer > 0.0f && rects_overlap(p->x - 4.0f, p->y - 8.0f, p->w + 8.0f, p->h + 8.0f, sk->x, sk->y, 24.0f, 26.0f)) {
       gs->sacks[i].broken = 1;
       gs->coffee += sk->cherries; gs->score += sk->cherries * 15u;
+      audio_nds_sfx(SFX_SACK);
       spawn_particles(gs, sk->x + 12.0f, sk->y + 13.0f, 0xFFCC9F62u, 10, 78.0f);
       continue;
     }
@@ -604,6 +608,9 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
       if (sk->powerUp) {
         if (sk->powerUp == PU_SPEED) p->speedTimer = 10.0f;
         else if (sk->powerUp == PU_GIANT) p->giantTimer = 8.0f;
+        audio_nds_sfx(SFX_POWERUP);
+      } else {
+        audio_nds_sfx(SFX_SACK);
       }
       spawn_particles(gs, sk->x + 12.0f, sk->y + 13.0f, 0xFFE6C792u, 12, 86.0f);
     } else if (rects_overlap(p->x, p->y, p->w, p->h, sk->x, sk->y, 24.0f, 26.0f) && p->prevY + p->h <= sk->y + 6.0f && p->vy >= 0.0f) {
@@ -617,6 +624,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     const LevelSwitch *sw = &lvl->switches[i];
     if (fabsf(p->x + 7.0f - (sw->x + 8.0f)) < 22.0f && fabsf(p->y + p->h - sw->y) < 32.0f) {
       gs->switches[i] = 1;
+      audio_nds_sfx(SFX_CHECKPOINT);
       spawn_particles(gs, sw->x + 8.0f, sw->y - 16.0f, 0xFFFFE46Bu, 8, 56.0f);
     }
   }
@@ -645,6 +653,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
       gs->cherries[i].collected = 1;
       gs->coffee += 1;
       gs->score += 10;
+      audio_nds_sfx(SFX_CHERRY);
       spawn_particles(gs, lvl->cherries[i].x + 6.0f, lvl->cherries[i].y + 6.0f, 0xFFFF6B57u, 5, 42.0f);
     }
   }
@@ -655,6 +664,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
         p->y + p->h >= lvl->checkpointY - 52.0f && p->y <= lvl->checkpointY + 4.0f) {
       gs->checkpointActive = 1;
       gs->checkpointPopup = 1.6f;
+      audio_nds_sfx(SFX_CHECKPOINT);
       p->spawnX = lvl->checkpointX - 4.0f;
       p->spawnY = lvl->checkpointY - p->h;
       spawn_particles(gs, lvl->checkpointX + 6.0f, lvl->checkpointY - 36.0f, 0xFFFFE46Bu, 10, 62.0f);
@@ -685,9 +695,11 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     if (rects_overlap(p->x, p->y, p->w, p->h, e->x, e->y, ew, eh)) {
       if (p->giantTimer > 0.0f) {
         e->state = 1; e->defeatedTimer = 0.45f; gs->score += 25; gs->coffee += 1;
+        audio_nds_sfx(SFX_STOMP);
         spawn_particles(gs, e->x + 9.0f, e->y + 5.0f, 0xFFFFE46Bu, 8, 52.0f);
       } else if (p->vy > 0.0f && p->prevY + p->h <= e->y + eh * 0.72f) {
         e->state = 1; e->defeatedTimer = 0.45f; p->y = e->y - p->h; p->vy = -225.0f; p->onGround = 0;
+        audio_nds_sfx(SFX_STOMP);
         spawn_particles(gs, e->x + 9.0f, e->y + 5.0f, 0xFFD8F5A2u, 8, 48.0f);
       } else if (p->invulnTimer <= 0.0f) {
         damage_player(gs);
@@ -712,6 +724,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
       p->vx = 0.0f; p->vy = 0.0f; p->invulnTimer = 99.0f;
       gs->bonusCherries = 5;
       gs->coffee += 5; gs->score += 150;
+      audio_nds_sfx(SFX_GOAL);
     }
   }
 
