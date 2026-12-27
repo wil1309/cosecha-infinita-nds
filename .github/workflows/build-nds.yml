@@ -9,65 +9,24 @@ jobs:
   build-nds:
     runs-on: ubuntu-latest
     container:
-      image: devkitpro/devkitarm:latest
-    env:
-      DEVKITPRO: /opt/devkitpro
-      DEVKITARM: /opt/devkitpro/devkitARM
-      LIBNDS: /opt/devkitpro/libnds
+      image: skylyrac/blocksds:slim-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile CosechaInfinita.nds
+      - name: Compile CosechaInfinita.nds (BlocksDS, sin calico)
         shell: bash
         run: |
-          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
           mkdir -p source
           for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
-
-          EXTRA_LIBS=""
-          [ -f "$LIBNDS/lib/libgl2d.a" ] && EXTRA_LIBS="$EXTRA_LIBS -lgl2d"
-          [ -f "$LIBNDS/lib/libfat.a" ] && EXTRA_LIBS="$EXTRA_LIBS -lfat"
-          if [ -d "$DEVKITPRO/calico/lib" ]; then
-            EXTRA_LIBS="$EXTRA_LIBS -lnds9 -lcalico_ds9"
-            EXTRA_LPATHS="-L$DEVKITPRO/calico/lib"
-            EXTRA_INC="-I$DEVKITPRO/calico/include"
-            SPECS="-specs=$DEVKITPRO/calico/share/ds9.specs"
-          else
-            EXTRA_LIBS="$EXTRA_LIBS -lnds9"
-            EXTRA_LPATHS=""
-            EXTRA_INC=""
-            SPECS="-specs=ds_arm9.specs"
-          fi
-
-          cat > Makefile << EOF
-          include \$(DEVKITARM)/ds_rules
-          TARGET         := CosechaInfinita
-          GAME_TITLE     := Cosecha Infinita
-          GAME_SUBTITLE1 := Hacienda Biscucuy
-          GAME_SUBTITLE2 := 10 Mundos 40 Niveles
-          GAME_ICON      := \$(CURDIR)/icon.bmp
-          ICON           := \$(CURDIR)/icon.bmp
-          OUTPUT         := \$(CURDIR)/\$(TARGET)
-          ARCH           := -mthumb -mthumb-interwork
-          CFLAGS         := -Wall -O2 -march=armv5te -mtune=arm946e-s -fomit-frame-pointer -ffast-math \$(ARCH) -I\$(LIBNDS)/include $EXTRA_INC -Isource -DARM9 -D__NDS__
-          LDFLAGS        := $SPECS \$(ARCH) -Wl,-Map,\$(TARGET).map
-          LIBPATHS       := -L/opt/devkitpro/libnds/lib -L/opt/devkitpro/calico/lib
-          LIBS           := $EXTRA_LIBS -lm
-          CFILES         := \$(wildcard source/*.c)
-          OFILES         := \$(patsubst source/%.c,build/%.o,\$(CFILES))
-
-          .PHONY: all clean
-          all: \$(OUTPUT).nds
-          build:
-          	@mkdir -p build
-          build/%.o: source/%.c | build
-          	\$(CC) \$(CFLAGS) -c \$< -o \$@
-          \$(OUTPUT).elf: \$(OFILES)
-          	\$(CC) \$(LDFLAGS) \$(OFILES) -L/opt/devkitpro/libnds/lib -L/opt/devkitpro/calico/lib \$(LIBS) -o \$@
-          clean:
-          	@rm -rf build \$(OUTPUT).nds \$(OUTPUT).elf \$(TARGET).map
-          EOF
-
-          make clean && make
+          sed -i '/^  render_nds_init();$/d' source/main.c
+          sed -i 's|^  int fatOk = fatInitDefault();$|  render_nds_init();\n  int fatOk = fatInitDefault();|' source/main.c
+          make -f /opt/blocksds/core/sys/default_makefiles/rom_arm9/Makefile \
+            NAME=CosechaInfinita \
+            GAME_TITLE="Cosecha Infinita" \
+            GAME_SUBTITLE="Hacienda Biscucuy" \
+            GAME_AUTHOR="10 Mundos 40 Niveles" \
+            GAME_ICON="$(pwd)/icon.bmp" \
+            SOURCEDIRS=source \
+            INCLUDEDIRS=source
           ls -lh CosechaInfinita.nds
       - name: Upload Nintendo DS ROM (.nds)
         uses: actions/upload-artifact@v4
