@@ -12,13 +12,13 @@ jobs:
       image: skylyrac/blocksds:slim-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile CosechaInfinita.nds (BlocksDS, sin calico)
+      - name: Compile CosechaInfinita.nds (BlocksDS minimal, sin DLDI al arrancar)
         shell: bash
         run: |
           mkdir -p source
           for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
           sed -i '/^  render_nds_init();$/d' source/main.c
-          sed -i 's|^  int fatOk = fatInitDefault();$|  render_nds_init();\n  int fatOk = fatInitDefault();|' source/main.c
+          sed -i 's|^  int fatOk = fatInitDefault();$|  render_nds_init();\n  int fatOk = 0;|' source/main.c
           sed -i 's|while (pmMainLoop())|while (1)|g' source/main.c
           export WONDERFUL_TOOLCHAIN="${WONDERFUL_TOOLCHAIN:-/opt/wonderful}"
           export BLOCKSDS="${BLOCKSDS:-/opt/wonderful/thirdparty/blocksds/core}"
@@ -29,6 +29,7 @@ jobs:
             GAME_SUBTITLE="Hacienda Biscucuy" \
             GAME_AUTHOR="10 Mundos 40 Niveles" \
             GAME_ICON="$(pwd)/icon.bmp" \
+            ARM7ELF="$BLOCKSDS/sys/arm7/main_core/arm7_minimal.elf" \
             SOURCEDIRS=source \
             INCLUDEDIRS=source
           ls -lh CosechaInfinita.nds
