@@ -10,19 +10,33 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITARM: /opt/devkitpro/devkitARM
+      LIBNDS: /opt/devkitpro/libnds
     steps:
       - uses: actions/checkout@v4
-      - name: Ensure nds-dev packages
+      - name: Check environment
         run: |
-          source /etc/profile.d/devkit-env.sh
-          if [ ! -f "$DEVKITARM/nds_rules" ]; then
-            dkp-pacman -Sy --noconfirm nds-dev
-          fi
-      - name: Compile CosechaInfinita.nds
+          if [ -f /etc/profile.d/devkit-env.sh ]; then source /etc/profile.d/devkit-env.sh; fi
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:/opt/devkitpro/pacman/bin:$PATH"
+          echo "DEVKITPRO=$DEVKITPRO DEVKITARM=$DEVKITARM LIBNDS=$LIBNDS"
+          ls -la "$DEVKITARM" | head -n 30
+          ls -la "$DEVKITPRO" | head -n 30
+          which arm-none-eabi-gcc make ndstool dkp-pacman pacman || true
+      - name: Prepare sources and Makefile
         run: |
           mkdir -p source
           for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
-          source /etc/profile.d/devkit-env.sh
+          sed -i 's|nds_rules|ds_rules|g' Makefile
+          if [ -f "$LIBNDS/lib/libgl2d.a" ]; then
+            sed -i 's|-lfat -lnds9|-lgl2d -lfat -lnds9|g' Makefile
+          fi
+          grep -E 'ds_rules|LIBS' Makefile
+      - name: Compile CosechaInfinita.nds
+        run: |
+          if [ -f /etc/profile.d/devkit-env.sh ]; then source /etc/profile.d/devkit-env.sh; fi
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
           make clean && make
           ls -lh CosechaInfinita.nds
       - name: Upload Nintendo DS ROM (.nds)
