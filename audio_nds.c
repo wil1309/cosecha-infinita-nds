@@ -1,19 +1,26 @@
 #include "audio_nds.h"
 #include <nds.h>
 
-/* Canales PSG/Ruido activos en hardware DS (evita agotar los 16 canales) */
+#ifdef HAVE_REAL_MUSIC
+extern const signed short CI_MUSIC_PCM[];
+extern const unsigned int CI_MUSIC_BYTES;
+extern const unsigned int CI_MUSIC_RATE;
+#endif
+
+/* Canales hardware DS (evita agotar los 16 canales) */
 static int g_audioReady = 0;
 static int g_muted      = 0;
+static int g_bgmCh      = -1;
 static int g_melCh      = -1;
 static int g_basCh      = -1;
 static int g_sfxCh      = -1;
 static int g_noiCh      = -1;
+static int g_musicPlaying = 0;
 
-/* Secuenciador de musica estilo chiptune cafetalero (joropo ligero en Sol mayor) */
+#ifndef HAVE_REAL_MUSIC
+/* Fallback chiptune cafetalero si no se incluyo music.mp3 */
 static uint32_t g_musicTick = 0;
 static uint8_t  g_musicStep = 0;
-
-/* Frecuencias en Hz (0 = silencio) — 32 corcheas */
 static const uint16_t MEL_NOTES[32] = {
   392, 494, 587, 494,  659, 587, 494, 0,
   440, 523, 659, 523,  587, 494, 440, 0,
@@ -26,6 +33,7 @@ static const uint16_t BAS_NOTES[32] = {
   196, 0, 294, 0,  196, 0, 294, 0,
   165, 0, 247, 0,  147, 0, 196, 0
 };
+#endif
 
 /* Estado del efecto de sonido actual */
 static int      g_sfxId   = -1;
@@ -39,23 +47,42 @@ static void kill_ch(int *ch) {
   }
 }
 
-static void stop_all(void) {
+static void stop_music(void) {
+  kill_ch(&g_bgmCh);
   kill_ch(&g_melCh);
   kill_ch(&g_basCh);
+  g_musicPlaying = 0;
+}
+
+static void stop_all(void) {
+  stop_music();
   kill_ch(&g_sfxCh);
   kill_ch(&g_noiCh);
 }
 
+#ifdef HAVE_REAL_MUSIC
+static void start_real_music(void) {
+  if (g_musicPlaying || !g_audioReady || g_muted) return;
+  if (CI_MUSIC_BYTES == 0) return;
+  g_bgmCh = soundPlaySample(CI_MUSIC_PCM, SoundFormat_16Bit, CI_MUSIC_BYTES,
+                            (u16)CI_MUSIC_RATE, 76, 64, true, 0);
+  g_musicPlaying = (g_bgmCh >= 0) ? 1 : 0;
+}
+#endif
+
 void audio_nds_init(void) {
   soundEnable();
-  g_audioReady = 1;
-  g_muted      = 0;
-  g_melCh = g_basCh = g_sfxCh = g_noiCh = -1;
-  g_musicTick = 0;
-  g_musicStep = 0;
-  g_sfxId = -1;
+  g_audioReady   = 1;
+  g_muted        = 0;
+  g_bgmCh = g_melCh = g_basCh = g_sfxCh = g_noiCh = -1;
+  g_musicPlaying = 0;
+  g_sfxId   = -1;
   g_sfxTick = 0;
   g_noiTick = 0;
+#ifndef HAVE_REAL_MUSIC
+  g_musicTick = 0;
+  g_musicStep = 0;
+#endif
 }
 
 void audio_nds_set_muted(int muted) {
@@ -176,24 +203,24 @@ void audio_nds_update(int paused, uint32_t frames) {
   }
 
   if (paused) {
-    kill_ch(&g_melCh);
-    kill_ch(&g_basCh);
+    stop_music();
     return;
   }
 
-  /* Tempo suave: 11 frames por corchea (~163 BPM corcheas, estilo alegre cafetalero) */
+#ifdef HAVE_REAL_MUSIC
+  /* Musica real en bucle por hardware ARM7 (0% CPU!) */
+  start_real_music();
+#else
   g_musicTick += frames;
   if (g_musicTick >= 11) {
     g_musicTick -= 11;
     uint16_t mf = MEL_NOTES[g_musicStep];
     uint16_t bf = BAS_NOTES[g_musicStep];
-
     kill_ch(&g_melCh);
     if (mf > 0) g_melCh = soundPlayPSG(DutyCycle_25, mf, 34, 58);
-
     kill_ch(&g_basCh);
     if (bf > 0) g_basCh = soundPlayPSG(DutyCycle_50, bf, 24, 70);
-
     g_musicStep = (uint8_t)((g_musicStep + 1) & 31);
   }
+#endif
 }
