@@ -20,6 +20,8 @@ jobs:
           fi
       - name: Compile CosechaInfinita.nds
         run: |
+          mkdir -p source
+          for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
           source /etc/profile.d/devkit-env.sh
           make clean && make
           ls -lh CosechaInfinita.nds
