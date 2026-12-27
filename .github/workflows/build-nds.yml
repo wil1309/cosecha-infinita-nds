@@ -19,6 +19,7 @@ jobs:
           for f in *.c *.h; do [ -f "$f" ] && mv "$f" source/; done
           sed -i '/^  render_nds_init();$/d' source/main.c
           sed -i 's|^  int fatOk = fatInitDefault();$|  render_nds_init();\n  int fatOk = fatInitDefault();|' source/main.c
+          sed -i 's|while (pmMainLoop())|while (1)|g' source/main.c
           export WONDERFUL_TOOLCHAIN="${WONDERFUL_TOOLCHAIN:-/opt/wonderful}"
           export BLOCKSDS="${BLOCKSDS:-/opt/wonderful/thirdparty/blocksds/core}"
           export BLOCKSDSEXT="${BLOCKSDSEXT:-/opt/wonderful/thirdparty/blocksds/external}"
