@@ -62,7 +62,7 @@ jobs:
           build/%.o: source/%.c | build
           	\$(CC) \$(CFLAGS) -c \$< -o \$@
           \$(OUTPUT).elf: \$(OFILES)
-          	\$(CC) \$(LDFLAGS) \$(OFILES) \$(LIBPATHS) \$(LIBS) -o \$@
+          	\$(CC) \$(LDFLAGS) \$(OFILES) -L/opt/devkitpro/libnds/lib -L/opt/devkitpro/calico/lib \$(LIBS) -o \$@
           clean:
           	@rm -rf build \$(OUTPUT).nds \$(OUTPUT).elf \$(TARGET).map
           EOF
