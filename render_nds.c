@@ -43,6 +43,7 @@ static u16 g_sprWorm1[22 * 10];
 static u16 g_sprBird0[18 * 11];
 static u16 g_sprBird1[18 * 11];
 static u16 g_sprSack[14 * 16];
+static u16 g_sprSackOpen[14 * 16];
 static u16 g_sprCherry[8 * 9];
 static int g_spritesBaked = 0;
 
@@ -410,6 +411,13 @@ static void bake_all_sprites(void) {
     "XBBbBBBrrbbbsX","XBBbsBBBBbbbsX","XBBbXXsXXsXXsX","XBBbsbXbsbXbsX",
     "XBBbXXsXXsXXsX",".XbbssbbbbssX.","..XssssssssX..","...XXXXXXXX...",
   };
+  /* Saco roto/abierto mostrando el interior oscuro y solapas de yute */
+  static const char *const SKO[16] = {
+    "XX..........XX","XBX........XBX","XBbX.XXXX.XbBX","XbbX.XssX.XbbX",
+    ".X..XssssX..X.","...XssXXssX...","..XssX..XssX..",".XbbX....XbbX.",
+    ".XbsX....XsbX.","XBBs......sBBX","XbbX.XssX.XbbX","XbsX......XsbX",
+    ".XX...XX...XX.","..............","..............","..............",
+  };
   static const char *const CH[9] = {
     "....ggG.","...gGGG.","...s....","..sRR...",".RWRrR..",".RRRRrR.","..rRRRr.","...rrr..","........",
   };
@@ -425,6 +433,7 @@ static void bake_all_sprites(void) {
   bake_sprite(g_sprBird0, BD0, 18, 11, bird_pal);
   bake_sprite(g_sprBird1, BD1, 18, 11, bird_pal);
   bake_sprite(g_sprSack, SK, 14, 16, sack_pal);
+  bake_sprite(g_sprSackOpen, SKO, 14, 16, sack_pal);
   bake_sprite(g_sprCherry, CH, 8, 9, cherry_pal);
 }
 
@@ -820,22 +829,104 @@ void render_nds_top(const GameState *gs) {
     if ((wx & 31) == 11) fill_rect(g_mainFb, DS_W, DS_H, x, gy + 18 + (wx & 7), 3, 2, cPeb);
   }
 
-  /* Barrancos y rios animados */
-  u16 cRiver = hex16(0x0B3954), cPit = hex16(0x120A07), cWave = hex16(0x48CAE4), cFoam = hex16(0xCAF0F8);
+  /* --- Barrancos y rios redisenados con profundidad, capas, raices, rocas y bioma por mundo --- */
+  int wNum = lvl->world;
+  u16 cAbyssTop, cAbyssMid, cAbyssBot, cWall, cWallDk, cRock, cRoot;
+  if (wNum == 8) {
+    /* Planta procesadora: foso industrial con acero, ladrillo y resplandor calido */
+    cAbyssTop = hex16(0x2B211E); cAbyssMid = hex16(0x1A1312); cAbyssBot = hex16(0x0E0A09);
+    cWall = hex16(0x5A6875); cWallDk = hex16(0x2F3840); cRock = hex16(0x8C9BA6); cRoot = hex16(0xE6A700);
+  } else if (wNum == 5) {
+    /* Quebrada: paredes de roca humeda, musgo y lianas colgantes */
+    cAbyssTop = hex16(0x0D465E); cAbyssMid = hex16(0x082A3A); cAbyssBot = hex16(0x041620);
+    cWall = hex16(0x4A6369); cWallDk = hex16(0x24363B); cRock = hex16(0x739199); cRoot = hex16(0x3D8A4E);
+  } else if (wNum == 6) {
+    /* Cafetal nocturno: abismo indigo profundo con raices y musgo luminoso */
+    cAbyssTop = hex16(0x121933); cAbyssMid = hex16(0x0A0E1F); cAbyssBot = hex16(0x050712);
+    cWall = hex16(0x38324A); cWallDk = hex16(0x1D192B); cRock = hex16(0x5A5273); cRoot = hex16(0x6DB89E);
+  } else if (wNum == 4 || wNum == 7) {
+    /* Montanas y niebla: acantilados de roca gris con profundidad neblinosa */
+    cAbyssTop = hex16(0x4B6170); cAbyssMid = hex16(0x263540); cAbyssBot = hex16(0x10181F);
+    cWall = hex16(0x5F6E78); cWallDk = hex16(0x313B42); cRock = hex16(0x90A0AB); cRoot = hex16(0x4E6E58);
+  } else if (wNum == 9) {
+    /* Tormenta: tierra erosionada y agua embravecida */
+    cAbyssTop = hex16(0x16384A); cAbyssMid = hex16(0x0C222E); cAbyssBot = hex16(0x050E14);
+    cWall = hex16(0x4A3A33); cWallDk = hex16(0x241B18); cRock = hex16(0x6E6463); cRoot = hex16(0x3B5E48);
+  } else {
+    /* Hacienda (M1-M3 y M10): tierra estratificada, piedras y raices */
+    cAbyssTop = hex16(0x2E1D13); cAbyssMid = hex16(0x1C100A); cAbyssBot = hex16(0x0E0805);
+    cWall = hex16(art->dirtLit); cWallDk = hex16(art->dirtDk); cRock = hex16(art->pebble); cRoot = hex16(0x5C3A1E);
+  }
+  u16 cWave = hex16(wNum == 9 ? 0x90E0EF : 0x48CAE4);
+  u16 cFoam = hex16(0xE0FBFC);
+  int pitH = DS_H - gy;
+
   for (int i = 0; i < lvl->gapCount; i++) {
     const LevelGap *g = &lvl->gaps[i];
     int gx = TO_SX((int)g->x1 - camX);
     int gw = TO_SX((int)(g->x2 - g->x1));
-    if (gx + gw < 0 || gx >= DS_W) continue;
-    fill_rect(g_mainFb, DS_W, DS_H, gx, gy, gw, DS_H - gy, g->isRiver ? cRiver : cPit);
-    fill_rect(g_mainFb, DS_W, DS_H, gx - 2, gy, 2, DS_H - gy, cDirtDk);
-    fill_rect(g_mainFb, DS_W, DS_H, gx + gw, gy, 2, DS_H - gy, cDirtDk);
-    if (g->isRiver) {
-      fill_rect(g_mainFb, DS_W, DS_H, gx, gy + 2, gw, 3, cWave);
-      int waveOff = (tTick >> 1) & 15;
-      for (int wx = gx + waveOff; wx < gx + gw - 3; wx += 16) {
-        fill_rect(g_mainFb, DS_W, DS_H, wx, gy + 2, 5, 1, cFoam);
+    if (gx + gw < -4 || gx >= DS_W + 4) continue;
+
+    /* Fondo en 3 bandas de profundidad (nunca un rectangulo negro plano) */
+    int h1 = pitH / 3;
+    int h2 = (pitH * 2) / 3;
+    fill_rect(g_mainFb, DS_W, DS_H, gx, gy, gw, h1, cAbyssTop);
+    fill_rect(g_mainFb, DS_W, DS_H, gx, gy + h1, gw, h2 - h1, cAbyssMid);
+    fill_rect(g_mainFb, DS_W, DS_H, gx, gy + h2, gw, pitH - h2, cAbyssBot);
+
+    /* Paredes laterales con capas de tierra/roca expuesta y sombra interior */
+    fill_rect(g_mainFb, DS_W, DS_H, gx - 3, gy, 3, pitH, cWall);
+    fill_rect(g_mainFb, DS_W, DS_H, gx - 1, gy, 2, pitH, cWallDk);
+    fill_rect(g_mainFb, DS_W, DS_H, gx + gw, gy, 3, pitH, cWall);
+    fill_rect(g_mainFb, DS_W, DS_H, gx + gw - 1, gy, 2, pitH, cWallDk);
+    fill_rect_dither(g_mainFb, gx + 1, gy, 3, pitH, cAbyssBot);
+    fill_rect_dither(g_mainFb, gx + gw - 4, gy, 3, pitH, cAbyssBot);
+
+    /* Borde superior sobresaliente + piedras/remaches laterales */
+    if (wNum == 8) {
+      for (int sx = gx - 4; sx < gx + gw + 4; sx += 6) {
+        fill_rect(g_mainFb, DS_W, DS_H, sx, gy, 3, 2, hex16(0xE6A700));
+        fill_rect(g_mainFb, DS_W, DS_H, sx + 3, gy, 3, 2, hex16(0x181414));
       }
+      for (int ry = gy + 6; ry < DS_H - 2; ry += 8) {
+        put_px(g_mainFb, DS_W, DS_H, gx - 2, ry, cRock);
+        put_px(g_mainFb, DS_W, DS_H, gx + gw + 1, ry, cRock);
+      }
+    } else {
+      fill_rect(g_mainFb, DS_W, DS_H, gx - 4, gy, 5, 3, cGrassHi);
+      fill_rect(g_mainFb, DS_W, DS_H, gx + gw - 1, gy, 5, 3, cGrassHi);
+      /* Rocas incrustadas y raices/lianas colgantes */
+      for (int ry = gy + 5; ry < DS_H - 3; ry += 7) {
+        fill_rect(g_mainFb, DS_W, DS_H, gx - 3, ry, 3, 2, cRock);
+        fill_rect(g_mainFb, DS_W, DS_H, gx + gw, ry + 2, 3, 2, cRock);
+      }
+      fill_rect(g_mainFb, DS_W, DS_H, gx + 1, gy + 3, 1, 8, cRoot);
+      fill_rect(g_mainFb, DS_W, DS_H, gx + gw - 2, gy + 3, 1, 10, cRoot);
+      if (gw > 20) {
+        fill_rect(g_mainFb, DS_W, DS_H, gx + 5, gy + 2, 1, 6, cRoot);
+        fill_rect(g_mainFb, DS_W, DS_H, gx + gw - 6, gy + 2, 1, 5, cRoot);
+      }
+      if (wNum == 6) {
+        /* Puntos de musgo luminoso en las paredes nocturnas */
+        put_px(g_mainFb, DS_W, DS_H, gx, gy + 9, hex16(0x9EF0D8));
+        put_px(g_mainFb, DS_W, DS_H, gx + gw - 1, gy + 12, hex16(0x9EF0D8));
+      }
+    }
+
+    if (g->isRiver) {
+      fill_rect(g_mainFb, DS_W, DS_H, gx, gy + 3, gw, 3, cWave);
+      fill_rect_dither(g_mainFb, gx, gy + 6, gw, 5, cWave);
+      int waveOff = (tTick >> 1) & 15;
+      for (int wx = gx + waveOff; wx < gx + gw - 3; wx += 14) {
+        fill_rect(g_mainFb, DS_W, DS_H, wx, gy + 3, 5, 1, cFoam);
+        put_px(g_mainFb, DS_W, DS_H, wx + 2, gy + 2, cFoam);
+      }
+    } else if (wNum == 4 || wNum == 7) {
+      /* Neblina en el fondo del acantilado */
+      fill_rect_dither(g_mainFb, gx + 1, DS_H - 9, gw - 2, 9, hex16(0xD4E4F0));
+    } else if (wNum == 8) {
+      /* Resplandor calido en el fondo del foso industrial */
+      fill_rect_dither(g_mainFb, gx + 1, DS_H - 6, gw - 2, 6, hex16(0x8C3B1A));
     }
   }
 
@@ -916,13 +1007,23 @@ void render_nds_top(const GameState *gs) {
     }
   }
 
-  /* 8. Sacos de cafe de yute reales */
+  /* 8. Sacos de cafe de yute (intacto o animacion de apertura/ruptura) */
   for (int i = 0; i < lvl->sackCount && i < MAX_SACKS_RT; i++) {
-    if (gs->sacks[i].broken) continue;
     const LevelSack *sk = &lvl->sacks[i];
     int sx = TO_SX((int)sk->x - camX);
     int sy = TO_SY((int)sk->y + camY);
     if (sx < -16 || sx >= DS_W + 16) continue;
+    if (gs->sacks[i].broken) {
+      if (gs->sacks[i].openTimer > 0.0f) {
+        int dropY = sy + (int)((0.85f - gs->sacks[i].openTimer) * 14.0f);
+        if (gs->sacks[i].openTimer > 0.65f) {
+          /* Destello breve de ruptura */
+          fill_rect_dither(g_mainFb, sx - 2, sy - 2, 18, 20, hex16(sk->powerUp ? 0xFFF3A1 : 0xFFFFFF));
+        }
+        blit_spr(g_mainFb, g_sprSackOpen, 14, 16, sx, dropY, 0);
+      }
+      continue;
+    }
     if (sk->powerUp && ((tTick >> 2) & 1)) {
       fill_rect_dither(g_mainFb, sx - 2, sy - 2, 18, 20, hex16(sk->powerUp == PU_SPEED ? 0x6DD5FA : 0xFFE46B));
     }
@@ -1012,11 +1113,51 @@ void render_nds_top(const GameState *gs) {
     fill_rect(g_mainFb, DS_W, DS_H, TO_SX((int)pr->x - camX), TO_SY((int)pr->y + camY),
               TO_SX((int)pr->w) + 1, TO_SY((int)pr->h) + 1, cProj);
   }
+  /* Particulas diferenciadas por material (granos de cafe, cerezas, yute, polvo, roca, agua, hojas) */
+  u16 cBeanDk = hex16(0x2B1609);
+  u16 cBeanHi = hex16(0x9E6838);
+  u16 cCherryHi = hex16(0xFFC9C4);
   for (int i = 0; i < MAX_PART_RT; i++) {
     const ParticleRT *pt = &gs->particles[i];
     if (!pt->active) continue;
-    fill_rect(g_mainFb, DS_W, DS_H, TO_SX((int)pt->x - camX), TO_SY((int)pt->y + camY),
-              (int)pt->size, (int)pt->size, hex16(pt->color));
+    int px = TO_SX((int)pt->x - camX);
+    int py = TO_SY((int)pt->y + camY);
+    if ((unsigned)px >= DS_W || (unsigned)py >= DS_H) continue;
+    int sz = (int)pt->size;
+    u16 col = hex16(pt->color);
+    switch (pt->kind) {
+      case PART_BEAN:
+        /* Grano de cafe ovalado con surco central reconocible */
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, sz, (sz > 3 ? 3 : 2), col);
+        put_px(g_mainFb, DS_W, DS_H, px, py, cBeanHi);
+        put_px(g_mainFb, DS_W, DS_H, px + (sz >> 1), py + (pt->rot & 1), cBeanDk);
+        break;
+      case PART_CHERRY:
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, 3, 3, col);
+        put_px(g_mainFb, DS_W, DS_H, px, py, cCherryHi);
+        break;
+      case PART_SCRAP:
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, 4, 2, col);
+        put_px(g_mainFb, DS_W, DS_H, px + 3, py + ((pt->rot & 1) ? 1 : -1), col);
+        break;
+      case PART_DUST:
+        fill_rect_dither(g_mainFb, px, py, sz + 1, sz, col);
+        break;
+      case PART_ROCK:
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, sz, sz, col);
+        put_px(g_mainFb, DS_W, DS_H, px + sz - 1, py + sz - 1, cBeanDk);
+        break;
+      case PART_WATER:
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, 2, 3, col);
+        break;
+      case PART_LEAF:
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, 3, 2, col);
+        put_px(g_mainFb, DS_W, DS_H, px + 2, py + 1, hex16(0x2F7021));
+        break;
+      default:
+        fill_rect(g_mainFb, DS_W, DS_H, px, py, sz, sz, col);
+        break;
+    }
   }
 
   /* 15. Cosechadora pre-horneada */
@@ -1067,6 +1208,78 @@ void render_nds_top(const GameState *gs) {
     draw_text_buf(g_mainFb, DS_W, DS_H, 100, 86, "PAUSA", hex16(0xFFF4DF), 2);
   }
 
+  /* 19. Escena especial GAME OVER con animacion de perdida del cafe */
+  if (gs->gameOver) {
+    float t = gs->gameOverTimer;
+    int groundY = 152;
+    fill_rect(g_mainFb, DS_W, DS_H, 0, 0, DS_W, DS_H, hex16(0x1A100B));
+    /* Halo calido sutil detras de la protagonista */
+    fill_rect(g_mainFb, DS_W, DS_H, 74, 72, 108, 80, hex16(0x362013));
+    fill_rect_dither(g_mainFb, 64, 62, 128, 90, hex16(0x472A18));
+    /* Suelo pixel art */
+    fill_rect(g_mainFb, DS_W, DS_H, 0, groundY, DS_W, DS_H - groundY, hex16(0x3B2415));
+    fill_rect(g_mainFb, DS_W, DS_H, 0, groundY, DS_W, 3, hex16(0x633E24));
+    fill_rect(g_mainFb, DS_W, DS_H, 0, groundY + 12, DS_W, DS_H - (groundY + 12), hex16(0x21130A));
+
+    /* Etapas: 1=de pie, 2=inclinada/triste, 3-6=saco se abre/vuelca/queda vacio */
+    int droopPx = (t < 0.45f) ? 0 : (t < 1.05f) ? (int)(((t - 0.45f) / 0.60f) * 4.0f) : 4;
+    int sackEmpty = (t < 1.15f) ? 0 : (t < 2.75f) ? (int)(((t - 1.15f) / 1.60f) * 100.0f) : 100;
+    int tipPx = (t < 1.05f) ? 0 : (t < 1.50f) ? (int)(((t - 1.05f) / 0.45f) * 6.0f) : 6;
+
+    /* Sombra */
+    fill_rect(g_mainFb, DS_W, DS_H, 104, groundY - 2, 48, 4, hex16(0x120A07));
+
+    /* Saco en la espalda (lleno -> volcado y vacio) */
+    int sx = 104 - tipPx;
+    int sy = groundY - 40 + droopPx + (tipPx >> 1);
+    int sw = 20 - (sackEmpty * 5) / 100;
+    int sh = 24 - (sackEmpty * 5) / 100;
+    fill_rect(g_mainFb, DS_W, DS_H, sx - 1, sy, sw + 2, sh + 1, hex16(0x4D3118));
+    fill_rect(g_mainFb, DS_W, DS_H, sx, sy + 1, sw, sh - 1, hex16(sackEmpty > 65 ? 0xA8814D : 0xCC9F62));
+    fill_rect(g_mainFb, DS_W, DS_H, sx + 1, sy + 1, sw > 6 ? sw - 6 : 2, sh > 6 ? sh - 6 : 2, hex16(0xE6C792));
+    if (sackEmpty > 30) {
+      fill_rect(g_mainFb, DS_W, DS_H, sx + 2, sy + (sh >> 1), sw - 4, 2, hex16(0x6E4B22));
+    } else {
+      fill_rect(g_mainFb, DS_W, DS_H, sx + 5, sy + 8, 4, 3, hex16(0x4AA336));
+      fill_rect(g_mainFb, DS_W, DS_H, sx + 8, sy + 10, 4, 4, hex16(0xE03124));
+    }
+    /* Boca abierta oscura cuando se vuelca */
+    if (t >= 1.10f) {
+      fill_rect(g_mainFb, DS_W, DS_H, sx - 2, sy - 1, 7, 5, hex16(0x241208));
+    } else {
+      fill_rect(g_mainFb, DS_W, DS_H, sx + 3, sy - 2, sw - 6, 3, hex16(0x8C5E2A));
+    }
+
+    /* Protagonista EXACTA escalada 2x (44x56 px) */
+    blit_spr_giant(g_mainFb, g_sprPlayerIdle, 22, 28, 108 - (droopPx >> 1), groundY - 54 + (droopPx >> 1), 44, 56, 0);
+    /* Pequena lagrima pixel art */
+    if (t >= 0.75f) {
+      int td = ((int)((t - 0.75f) * 8.0f)) % 8;
+      fill_rect(g_mainFb, DS_W, DS_H, 134, groundY - 36 + td, 2, 3, hex16(0x8FD3FF));
+    }
+
+    /* Granos de cafe derramados cayendo y rebotando en el suelo */
+    for (int i = 0; i < MAX_GO_BEANS; i++) {
+      const GoBeanRT *b = &gs->goBeans[i];
+      if (!b->active) continue;
+      int bx = (int)b->x, by = (int)b->y;
+      fill_rect(g_mainFb, DS_W, DS_H, bx, by, b->size, b->size > 3 ? 3 : 2, hex16(b->shade));
+      fill_rect(g_mainFb, DS_W, DS_H, bx, by, b->size > 2 ? b->size - 1 : 2, 2, hex16(b->color));
+      if (!b->isCherry) put_px(g_mainFb, DS_W, DS_H, bx + 1, by, hex16(0x241307));
+      else put_px(g_mainFb, DS_W, DS_H, bx, by, hex16(0xFFB3AD));
+    }
+
+    /* Textos principales */
+    draw_text_buf(g_mainFb, DS_W, DS_H, 76, 16, "GAME OVER", hex16(0x2B0D0A), 2);
+    draw_text_buf(g_mainFb, DS_W, DS_H, 74, 14, "GAME OVER", hex16(0xE63946), 2);
+    draw_text_buf(g_mainFb, DS_W, DS_H, 40, 36, "HAS PERDIDO TODA LA COSECHA", hex16(0xFFE46B), 1);
+    if (gs->gameOverLostCoffee > 0 && t >= 1.2f) {
+      char lostBuf[40];
+      snprintf(lostBuf, sizeof(lostBuf), "CAFE PERDIDO: %lu", (unsigned long)gs->gameOverLostCoffee);
+      draw_text_buf(g_mainFb, DS_W, DS_H, 76, 50, lostBuf, hex16(0xD9C2A3), 1);
+    }
+  }
+
   /* Transferencia rapida DMA3 a VRAM B (BG2) */
   DC_FlushRange(g_mainFb, DS_W * DS_H * sizeof(u16));
   dmaCopyWords(3, g_mainFb, g_mainVram, DS_W * DS_H * sizeof(u16));
@@ -1088,6 +1301,9 @@ void render_nds_bottom(const GameState *gs, int force) {
            ^ ((u32)gs->player.lives << 20)
            ^ ((u32)gs->save.muted << 25)
            ^ ((u32)gs->save.unlockedLevel << 12)
+           ^ ((u32)gs->gameOver << 28)
+           ^ ((u32)gs->gameOverReady << 29)
+           ^ ((u32)gs->gameOverMenu << 30)
            ^ (gs->paused ? 0x80000000u : 0u);
   if (!force && g_hudInit && hash == g_lastHudHash) return;
   g_lastHudHash = hash;
@@ -1096,6 +1312,38 @@ void render_nds_bottom(const GameState *gs, int force) {
   fill_rect(g_subFb, DS_W, DS_H, 0, 0, DS_W, DS_H, hex16(0x1E120C));
   fill_rect(g_subFb, DS_W, DS_H, 4, 4, DS_W - 8, DS_H - 8, hex16(0x362218));
   fill_rect(g_subFb, DS_W, DS_H, 4, 4, DS_W - 8, 2, hex16(0x6E472B));
+
+  /* Pantalla tactil especial durante GAME OVER */
+  if (gs->gameOver) {
+    draw_text_buf(g_subFb, DS_W, DS_H, 72, 18, "GAME OVER", hex16(0xE63946), 2);
+    if (!gs->gameOverReady) {
+      draw_text_buf(g_subFb, DS_W, DS_H, 44, 92, "PERDIENDO LA COSECHA...", hex16(0xFFE46B), 1);
+      return;
+    }
+    if (!gs->gameOverMenu) {
+      draw_wood_btn(24, 62, 208, 42, 0x9E2A2B, 0xFFE46B, 0x4A1010);
+      draw_text_buf(g_subFb, DS_W, DS_H, 74, 79, "VOLVER A INTENTAR", hex16(0xFFFBE6), 1);
+      draw_wood_btn(24, 118, 208, 42, 0x5C3A23, 0xB8844C, 0x29180E);
+      draw_text_buf(g_subFb, DS_W, DS_H, 86, 135, "MENU PRINCIPAL", hex16(0xFFF4DF), 1);
+      return;
+    }
+    /* Menu de mundos desde GAME OVER (no borra records ni progreso) */
+    draw_text_buf(g_subFb, DS_W, DS_H, 68, 44, "SELECCIONA MUNDO", hex16(0xFFE46B), 1);
+    for (int w = 0; w < 10; w++) {
+      int col = w % 5, row = w / 5;
+      int bx = 10 + col * 48, by = 60 + row * 30;
+      int unlocked = game_can_access_world(gs, w);
+      draw_wood_btn(bx, by, 44, 24, unlocked ? 0x5C3A23 : 0x2E1F18,
+                    unlocked ? 0x8F5E38 : 0x453024, unlocked ? 0x29180E : 0x1A110D);
+      char lbl[8];
+      snprintf(lbl, sizeof(lbl), "M%d", w + 1);
+      draw_text_buf(g_subFb, DS_W, DS_H, bx + (w == 9 ? 9 : 13), by + 9, lbl,
+                    hex16(unlocked ? 0xFFF4DF : 0x7A6557), 1);
+    }
+    draw_wood_btn(78, 134, 100, 32, 0x693F21, 0x996238, 0x2E1A0D);
+    draw_text_buf(g_subFb, DS_W, DS_H, 108, 146, "VOLVER", hex16(0xFFF4DF), 1);
+    return;
+  }
 
   /* Corazones reales en pixel art */
   for (int i = 0; i < 3; i++) {
@@ -1148,6 +1396,41 @@ void render_nds_bottom(const GameState *gs, int force) {
 }
 
 int render_nds_handle_ui_touch(GameState *gs, int tx, int ty) {
+  if (gs->gameOver) {
+    if (!gs->gameOverReady) return 0;
+    if (!gs->gameOverMenu) {
+      if (tx >= 24 && tx <= 232 && ty >= 62 && ty <= 104) {
+        audio_nds_sfx(SFX_UI);
+        game_retry_from_gameover(gs);
+        return 1;
+      }
+      if (tx >= 24 && tx <= 232 && ty >= 118 && ty <= 160) {
+        audio_nds_sfx(SFX_UI);
+        gs->gameOverMenu = 1;
+        return 1;
+      }
+      return 0;
+    }
+    for (int w = 0; w < 10; w++) {
+      int col = w % 5, row = w / 5;
+      int bx = 10 + col * 48, by = 60 + row * 30;
+      if (tx >= bx && tx <= bx + 44 && ty >= by && ty <= by + 24) {
+        if (game_can_access_world(gs, w)) {
+          audio_nds_sfx(SFX_UI);
+          game_load_level(gs, w * 4, 0, 0);
+          return 1;
+        }
+        return 0;
+      }
+    }
+    if (tx >= 78 && tx <= 178 && ty >= 134 && ty <= 166) {
+      audio_nds_sfx(SFX_UI);
+      gs->gameOverMenu = 0;
+      return 1;
+    }
+    return 0;
+  }
+
   for (int w = 0; w < 10; w++) {
     int col = w % 5;
     int row = w / 5;
@@ -1155,6 +1438,7 @@ int render_nds_handle_ui_touch(GameState *gs, int tx, int ty) {
     int by = 43 + row * 28;
     if (tx >= bx && tx <= bx + 44 && ty >= by && ty <= by + 24) {
       if (game_can_access_world(gs, w)) {
+        audio_nds_sfx(SFX_UI);
         game_load_level(gs, w * 4, 0, 0);
         return 1;
       }
@@ -1163,12 +1447,14 @@ int render_nds_handle_ui_touch(GameState *gs, int tx, int ty) {
   }
   if (ty >= 108 && ty <= 132) {
     if (tx >= 10 && tx <= 124) {
+      audio_nds_sfx(SFX_UI);
       game_load_level(gs, gs->levelIndex, 0, 0);
       return 1;
     }
     if (tx >= 132 && tx <= 246) {
       gs->save.muted = !gs->save.muted;
       audio_nds_set_muted(gs->save.muted);
+      if (!gs->save.muted) audio_nds_sfx(SFX_UI);
       save_nds_persist(&gs->save);
       return 1;
     }

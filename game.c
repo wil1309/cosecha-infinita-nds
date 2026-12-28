@@ -25,22 +25,102 @@ static int rects_overlap(float ax, float ay, float aw, float ah, float bx, float
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
+static void spawn_part_typed(GameState *gs, uint8_t kind, float x, float y,
+                             float vx, float vy, float grav, float life,
+                             float size, uint32_t col) {
+  int slot = -1;
+  for (int i = 0; i < MAX_PART_RT; i++) {
+    if (!gs->particles[i].active) { slot = i; break; }
+  }
+  if (slot < 0) {
+    /* Reutiliza la particula mas vieja del pool (sin allocs ni fugas) */
+    float minLife = 999.0f;
+    slot = 0;
+    for (int i = 0; i < MAX_PART_RT; i++) {
+      if (gs->particles[i].life < minLife) {
+        minLife = gs->particles[i].life;
+        slot = i;
+      }
+    }
+  }
+  ParticleRT *pt = &gs->particles[slot];
+  pt->active = 1;
+  pt->kind = kind;
+  pt->bounces = 0;
+  pt->rot = (uint8_t)(rand() & 3);
+  pt->x = x;
+  pt->y = y;
+  pt->vx = vx;
+  pt->vy = vy;
+  pt->gravity = grav;
+  pt->life = life;
+  pt->maxLife = life;
+  pt->size = size;
+  pt->color = col;
+}
+
 static void spawn_particles(GameState *gs, float x, float y, uint32_t col, int count, float spd) {
-  int spawned = 0;
-  for (int i = 0; i < MAX_PART_RT && spawned < count; i++) {
-    if (gs->particles[i].active) continue;
-    float ang = ((float)spawned / (float)count) * 6.28318f + (float)(rand() % 100) * 0.005f;
+  for (int i = 0; i < count; i++) {
+    float ang = ((float)i / (float)(count > 0 ? count : 1)) * 6.28318f + (float)(rand() % 100) * 0.005f;
     float s = spd * (0.6f + (float)(rand() % 60) * 0.01f);
-    gs->particles[i].active = 1;
-    gs->particles[i].x = x;
-    gs->particles[i].y = y;
-    gs->particles[i].vx = cosf(ang) * s;
-    gs->particles[i].vy = sinf(ang) * s - 38.0f;
-    gs->particles[i].life = 0.45f;
-    gs->particles[i].maxLife = 0.45f;
-    gs->particles[i].size = (spawned % 2 == 0) ? 3.0f : 2.0f;
-    gs->particles[i].color = col;
-    spawned++;
+    spawn_part_typed(gs, PART_SPARK, x, y, cosf(ang) * s, sinf(ang) * s - 38.0f,
+                     210.0f, 0.42f, (i & 1) ? 2.0f : 3.0f, col);
+  }
+}
+
+static void spawn_sack_burst(GameState *gs, float cx, float cy) {
+  static const uint32_t BEAN_COLS[4]  = { 0xFF4E2C14u, 0xFF6B3D1Eu, 0xFF3A1F0Cu, 0xFF85522Cu };
+  static const uint32_t SCRAP_COLS[3] = { 0xFFE6C792u, 0xFFCC9F62u, 0xFF8A5F2Fu };
+
+  /* Granos de cafe tostado disparados en arco con gravedad y rebote */
+  for (int i = 0; i < 10; i++) {
+    float spread = ((float)i - 4.5f) * 18.0f + (float)(rand() % 18 - 9);
+    float vy = -108.0f - (float)(rand() % 78);
+    spawn_part_typed(gs, PART_BEAN, cx + (float)(rand() % 10 - 5), cy - 2.0f,
+                     spread, vy, 360.0f, 1.35f, (i & 1) ? 4.0f : 3.0f, BEAN_COLS[i & 3]);
+  }
+  /* Cerezas rojas de cafe */
+  for (int i = 0; i < 4; i++) {
+    float vx = (float)(rand() % 130 - 65);
+    float vy = -98.0f - (float)(rand() % 64);
+    spawn_part_typed(gs, PART_CHERRY, cx, cy - 3.0f, vx, vy, 330.0f, 1.05f, 3.0f, 0xFFE03124u);
+  }
+  /* Trozos de saco de yute */
+  for (int i = 0; i < 5; i++) {
+    float ang = (float)i * 1.25f + (float)(rand() % 50) * 0.01f;
+    float s = 34.0f + (float)(rand() % 38);
+    spawn_part_typed(gs, PART_SCRAP, cx + (float)(rand() % 8 - 4), cy,
+                     cosf(ang) * s, sinf(ang) * s - 46.0f, 190.0f, 0.72f, 4.0f, SCRAP_COLS[i % 3]);
+  }
+  /* Polvo de yute y hojas verdes */
+  for (int i = 0; i < 3; i++) {
+    spawn_part_typed(gs, PART_DUST, cx + (float)(rand() % 12 - 6), cy + 2.0f,
+                     (float)(rand() % 44 - 22), -24.0f - (float)(rand() % 20), 20.0f, 0.55f, 4.0f, 0xFFD9C3A3u);
+  }
+  spawn_part_typed(gs, PART_LEAF, cx - 3.0f, cy - 2.0f, -28.0f, -68.0f, 95.0f, 0.90f, 3.0f, 0xFF52B038u);
+  spawn_part_typed(gs, PART_LEAF, cx + 3.0f, cy - 2.0f,  26.0f, -60.0f, 95.0f, 0.90f, 3.0f, 0xFF6DB33Fu);
+}
+
+static void spawn_dust_puff(GameState *gs, float x, float y, int count) {
+  for (int i = 0; i < count; i++) {
+    spawn_part_typed(gs, PART_DUST, x + (float)(rand() % 10 - 5), y - 2.0f,
+                     (float)(rand() % 44 - 22), -14.0f - (float)(rand() % 18), 18.0f, 0.38f, 3.0f, 0xFFD6BA92u);
+  }
+}
+
+static void spawn_water_splash(GameState *gs, float x, float y) {
+  for (int i = 0; i < 5; i++) {
+    float vx = ((float)i - 2.0f) * 24.0f + (float)(rand() % 12 - 6);
+    float vy = -72.0f - (float)(rand() % 36);
+    spawn_part_typed(gs, PART_WATER, x, y, vx, vy, 290.0f, 0.45f, 2.0f, (i & 1) ? 0xFFCAF0F8u : 0xFF48CAE4u);
+  }
+}
+
+static void spawn_rock_chips(GameState *gs, float x, float y) {
+  for (int i = 0; i < 5; i++) {
+    float vx = (float)(rand() % 90 - 45);
+    float vy = -65.0f - (float)(rand() % 45);
+    spawn_part_typed(gs, PART_ROCK, x, y, vx, vy, 340.0f, 0.65f, 3.0f, (i & 1) ? 0xFF786858u : 0xFF4F4339u);
   }
 }
 
@@ -121,6 +201,14 @@ void game_load_level(GameState *gs, int index, uint8_t keepScore, uint8_t keepLi
   gs->bonusCherries = 0;
   gs->shakeTimer = 0.0f;
   gs->shakeMag = 0.0f;
+  gs->gameOver = 0;
+  gs->gameOverMenu = 0;
+  gs->gameOverReady = 0;
+  gs->gameOverTimer = 0.0f;
+  gs->gameOverSpawnAcc = 0.0f;
+  gs->gameOverSpawned = 0;
+  gs->gameOverLostCoffee = 0;
+  memset(gs->goBeans, 0, sizeof(gs->goBeans));
 
   memset(gs->plats, 0, sizeof(gs->plats));
   memset(gs->enemies, 0, sizeof(gs->enemies));
@@ -200,14 +288,102 @@ void game_init(GameState *gs) {
   game_load_level(gs, startIdx, 0, 0);
 }
 
+static void start_gameover(GameState *gs) {
+  gs->player.lives = 0;
+  gs->player.vx = 0.0f;
+  gs->player.vy = 0.0f;
+  gs->gameOver = 1;
+  gs->gameOverMenu = 0;
+  gs->gameOverReady = 0;
+  gs->gameOverTimer = 0.0f;
+  gs->gameOverSpawnAcc = 0.0f;
+  gs->gameOverSpawned = 0;
+  gs->gameOverLostCoffee = gs->coffee;
+  memset(gs->goBeans, 0, sizeof(gs->goBeans));
+  persist_records(gs);
+  audio_nds_sfx(SFX_GAMEOVER);
+}
+
+void game_retry_from_gameover(GameState *gs) {
+  if (!gs->gameOver) return;
+  if (gs->checkpointActive) {
+    /* Respeta checkpoint activado y restaura 3 vidas sin borrar records */
+    gs->gameOver = 0;
+    gs->gameOverMenu = 0;
+    gs->gameOverReady = 0;
+    gs->gameOverTimer = 0.0f;
+    memset(gs->goBeans, 0, sizeof(gs->goBeans));
+    gs->player.lives = gs->player.maxLives;
+    respawn_player(gs);
+  } else {
+    game_load_level(gs, gs->levelIndex, 0, 0);
+  }
+}
+
+static void update_gameover(GameState *gs, float dt) {
+  gs->gameOverTimer += dt;
+  /* Etapa 3-5 (1.10s .. 2.60s): saco se vuelca y granos caen progresivamente */
+  uint8_t target = (uint8_t)(gs->gameOverLostCoffee + 20u);
+  if (target > MAX_GO_BEANS) target = MAX_GO_BEANS;
+  if (target < 22) target = 22;
+
+  if (gs->gameOverTimer >= 1.10f && gs->gameOverTimer <= 2.60f && gs->gameOverSpawned < target) {
+    float rate = (gs->gameOverTimer < 1.50f) ? 12.0f : (gs->gameOverTimer < 2.20f) ? 24.0f : 10.0f;
+    gs->gameOverSpawnAcc += dt * rate;
+    static const uint32_t BC[4] = { 0xFF5A3418u, 0xFF6E3F1Du, 0xFF472711u, 0xFF854F25u };
+    static const uint32_t BS[4] = { 0xFF30190Au, 0xFF3D210Du, 0xFF241307u, 0xFF4A2910u };
+    while (gs->gameOverSpawnAcc >= 1.0f && gs->gameOverSpawned < target) {
+      gs->gameOverSpawnAcc -= 1.0f;
+      int idx = gs->gameOverSpawned++;
+      GoBeanRT *b = &gs->goBeans[idx];
+      b->active = 1;
+      b->bounces = 0;
+      b->isCherry = (idx % 7 == 0) ? 1 : 0;
+      b->size = (idx % 3 == 0) ? 4 : 3;
+      b->rot = (uint8_t)(rand() & 3);
+      b->x = 114.0f + (float)(rand() % 6 - 3);
+      b->y = 118.0f + (float)(rand() % 4 - 2);
+      b->vx = -18.0f - (float)(rand() % 28) + (float)(rand() % 18 - 9);
+      b->vy = -10.0f + (float)(rand() % 22);
+      b->color = b->isCherry ? 0xFFD92D2Du : BC[idx & 3];
+      b->shade = b->isCherry ? 0xFF8C1515u : BS[idx & 3];
+    }
+  }
+
+  for (int i = 0; i < MAX_GO_BEANS; i++) {
+    GoBeanRT *b = &gs->goBeans[i];
+    if (!b->active || b->bounces >= 3) continue;
+    b->vy += 260.0f * dt;
+    b->x += b->vx * dt;
+    b->y += b->vy * dt;
+    float floorY = 152.0f - (float)b->size + (float)((i % 5) * 2);
+    if (b->y >= floorY) {
+      b->y = floorY;
+      if (fabsf(b->vy) > 22.0f && b->bounces < 2) {
+        b->vy = -b->vy * 0.36f;
+        b->vx *= 0.62f;
+        b->bounces++;
+      } else {
+        b->vy = 0.0f;
+        b->vx = 0.0f;
+        b->bounces = 3;
+      }
+    }
+  }
+
+  if (gs->gameOverTimer >= 2.75f) {
+    gs->gameOverReady = 1;
+  }
+}
+
 static void damage_player(GameState *gs) {
+  if (gs->gameOver) return;
   gs->player.lives -= 1;
   gs->shakeTimer = 0.28f;
   gs->shakeMag = 4.5f;
   audio_nds_sfx(SFX_HURT);
   if (gs->player.lives <= 0) {
-    persist_records(gs);
-    game_load_level(gs, gs->levelIndex, 0, 0);
+    start_gameover(gs);
     return;
   }
   respawn_player(gs);
@@ -355,6 +531,10 @@ static void update_boss(GameState *gs, float dt) {
 
 void game_update(GameState *gs, const GameInput *in, float dt) {
   if (gs->paused) return;
+  if (gs->gameOver) {
+    update_gameover(gs, dt);
+    return;
+  }
   const LevelDef *lvl = gs->lvl;
   PlayerRT *p = &gs->player;
   gs->time += dt;
@@ -440,9 +620,35 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     if (!pt->active) continue;
     pt->x += pt->vx * dt;
     pt->y += pt->vy * dt;
-    pt->vy += 200.0f * dt;
+    pt->vy += pt->gravity * dt;
+    if (pt->kind == PART_LEAF) {
+      pt->vx *= (1.0f - dt * 1.4f);
+      pt->x += sinf(gs->time * 7.0f + (float)i) * 18.0f * dt;
+    } else if (pt->kind == PART_DUST) {
+      pt->vx *= (1.0f - dt * 2.5f);
+    }
+    if ((pt->kind == PART_BEAN || pt->kind == PART_CHERRY || pt->kind == PART_ROCK) &&
+        pt->y >= lvl->groundY - pt->size && pt->vy > 0.0f) {
+      pt->y = lvl->groundY - pt->size;
+      if (pt->bounces < 2 && pt->vy > 30.0f) {
+        pt->vy = -pt->vy * (pt->kind == PART_ROCK ? 0.28f : 0.40f);
+        pt->vx *= 0.65f;
+        pt->bounces++;
+      } else {
+        pt->vy = 0.0f;
+        pt->vx *= 0.4f;
+      }
+    }
     pt->life -= dt;
     if (pt->life <= 0.0f) pt->active = 0;
+  }
+
+  /* Avanza animacion visual de sacos abriendose */
+  for (int i = 0; i < lvl->sackCount && i < MAX_SACKS_RT; i++) {
+    if (gs->sacks[i].broken && gs->sacks[i].openTimer > 0.0f) {
+      gs->sacks[i].openTimer -= dt;
+      if (gs->sacks[i].openTimer < 0.0f) gs->sacks[i].openTimer = 0.0f;
+    }
   }
 
   /* 4. Secuencia de celebración / deslizamiento en cambur */
@@ -525,7 +731,8 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     p->coyoteTimer = 0.0f;
     p->jumpBufferTimer = 0.0f;
     audio_nds_sfx(SFX_JUMP);
-    spawn_particles(gs, p->x + 7.0f, p->y + p->h, 0xFFD6BA92u, 4, 34.0f);
+    if (inWater) spawn_water_splash(gs, p->x + 7.0f, p->y + p->h);
+    else spawn_dust_puff(gs, p->x + 7.0f, p->y + p->h, 4);
   }
   if (in->jumpReleased && p->vy < 0.0f) p->vy *= P_JUMP_CUT;
 
@@ -594,13 +801,15 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
     const LevelSack *sk = &lvl->sacks[i];
     if (p->giantTimer > 0.0f && rects_overlap(p->x - 4.0f, p->y - 8.0f, p->w + 8.0f, p->h + 8.0f, sk->x, sk->y, 24.0f, 26.0f)) {
       gs->sacks[i].broken = 1;
+      gs->sacks[i].openTimer = 0.85f;
       gs->coffee += sk->cherries; gs->score += sk->cherries * 15u;
       audio_nds_sfx(SFX_SACK);
-      spawn_particles(gs, sk->x + 12.0f, sk->y + 13.0f, 0xFFCC9F62u, 10, 78.0f);
+      spawn_sack_burst(gs, sk->x + 12.0f, sk->y + 13.0f);
       continue;
     }
     if (p->prevY >= sk->y + 18.0f && p->x + p->w > sk->x && p->x < sk->x + 24.0f && p->y - 3.0f <= sk->y + 26.0f && p->y + p->h > sk->y) {
       gs->sacks[i].broken = 1;
+      gs->sacks[i].openTimer = 0.85f;
       p->y = sk->y + 27.0f;
       if (p->vy < 0.0f) p->vy = 0.0f;
       gs->coffee += sk->cherries; gs->score += sk->cherries * 15u;
@@ -612,7 +821,7 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
       } else {
         audio_nds_sfx(SFX_SACK);
       }
-      spawn_particles(gs, sk->x + 12.0f, sk->y + 13.0f, 0xFFE6C792u, 12, 86.0f);
+      spawn_sack_burst(gs, sk->x + 12.0f, sk->y + 13.0f);
     } else if (rects_overlap(p->x, p->y, p->w, p->h, sk->x, sk->y, 24.0f, 26.0f) && p->prevY + p->h <= sk->y + 6.0f && p->vy >= 0.0f) {
       p->y = sk->y - p->h; p->vy = 0.0f; p->onGround = 1;
     }
@@ -673,6 +882,9 @@ void game_update(GameState *gs, const GameInput *in, float dt) {
 
   /* Caida al precipicio */
   if (p->y > CI_VIEW_H + 26.0f) {
+    if (is_over_gap(lvl, p->x + 2.0f, p->x + p->w - 2.0f)) {
+      spawn_rock_chips(gs, p->x + 7.0f, lvl->groundY + 6.0f);
+    }
     damage_player(gs);
     return;
   }

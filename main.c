@@ -61,15 +61,22 @@ int main(void) {
     u32 kDown = keysDown();
     u32 kUp   = keysUp();
 
-    if (kDown & KEY_START) gs.paused = !gs.paused;
-    if (kDown & KEY_X) game_load_level(&gs, gs.levelIndex, 0, 0);
-    if (kDown & KEY_R) {
-      int nextW = (gs.lvl->world) % 10;
-      if (game_can_access_world(&gs, nextW)) game_load_level(&gs, nextW * 4, 0, 0);
-    }
-    if (kDown & KEY_L) {
-      int prevW = (gs.lvl->world + 8) % 10;
-      if (game_can_access_world(&gs, prevW)) game_load_level(&gs, prevW * 4, 0, 0);
+    if (gs.gameOver) {
+      if (gs.gameOverReady && !gs.gameOverMenu && (kDown & (KEY_A | KEY_B | KEY_START))) {
+        audio_nds_sfx(SFX_UI);
+        game_retry_from_gameover(&gs);
+      }
+    } else {
+      if (kDown & KEY_START) gs.paused = !gs.paused;
+      if (kDown & KEY_X) { audio_nds_sfx(SFX_UI); game_load_level(&gs, gs.levelIndex, 0, 0); }
+      if (kDown & KEY_R) {
+        int nextW = (gs.lvl->world) % 10;
+        if (game_can_access_world(&gs, nextW)) { audio_nds_sfx(SFX_UI); game_load_level(&gs, nextW * 4, 0, 0); }
+      }
+      if (kDown & KEY_L) {
+        int prevW = (gs.lvl->world + 8) % 10;
+        if (game_can_access_world(&gs, prevW)) { audio_nds_sfx(SFX_UI); game_load_level(&gs, prevW * 4, 0, 0); }
+      }
     }
 
     uint8_t tLeft = 0, tRight = 0, tJump = 0;

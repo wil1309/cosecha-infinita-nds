@@ -37,6 +37,7 @@ typedef struct {
 
 typedef struct {
   uint8_t broken;
+  float openTimer; /* Animacion de apertura del saco roto (0..0.9s) */
 } SackRT;
 
 typedef struct {
@@ -48,11 +49,29 @@ typedef struct {
   float x, y, targetY, time;
 } PowerUpRT;
 
+enum ParticleKind {
+  PART_SPARK  = 0,
+  PART_BEAN   = 1, /* Grano de cafe tostado con surco + rebote */
+  PART_DUST   = 2, /* Polvo suave al caer */
+  PART_SCRAP  = 3, /* Trozo de yute del saco */
+  PART_ROCK   = 4, /* Piedra / tierra */
+  PART_WATER  = 5, /* Salpicadura de agua */
+  PART_LEAF   = 6, /* Hoja / vegetacion */
+  PART_CHERRY = 7  /* Cereza de cafe roja + rebote */
+};
+
 typedef struct {
-  uint8_t active;
-  float x, y, vx, vy, life, maxLife, size;
+  uint8_t active, kind, bounces, rot;
+  float x, y, vx, vy, gravity, life, maxLife, size;
   uint32_t color;
 } ParticleRT;
+
+#define MAX_GO_BEANS 34
+typedef struct {
+  uint8_t active, bounces, size, isCherry, rot;
+  float x, y, vx, vy;
+  uint32_t color, shade;
+} GoBeanRT;
 
 typedef struct {
   uint8_t active, kind;
@@ -90,6 +109,14 @@ typedef struct {
   SaveDataNDS save;
   uint8_t devMode;
   uint8_t paused;
+  uint8_t gameOver;
+  uint8_t gameOverMenu;
+  uint8_t gameOverReady;
+  float   gameOverTimer;
+  float   gameOverSpawnAcc;
+  uint8_t gameOverSpawned;
+  uint32_t gameOverLostCoffee;
+  GoBeanRT goBeans[MAX_GO_BEANS];
   uint8_t checkpointActive;
   float checkpointPopup;
   float camX, camY, shakeTimer, shakeMag;
@@ -117,6 +144,7 @@ typedef struct {
 
 void game_init(GameState *gs);
 void game_load_level(GameState *gs, int index, uint8_t keepScore, uint8_t keepLives);
+void game_retry_from_gameover(GameState *gs);
 void game_update(GameState *gs, const GameInput *in, float dt);
 int  game_can_access_world(const GameState *gs, int worldIdx);
 
